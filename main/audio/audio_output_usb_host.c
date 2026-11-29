@@ -1251,7 +1251,15 @@ static void setup_device(uint8_t addr) {
       continue; /* left muted by step 0 (sidetone hygiene) */
     }
     esp_err_t em = uac_fu_set_mute(s_fu_ids[i], false);
-    esp_err_t ev = uac_fu_set_volume_db(s_fu_ids[i], 0);
+
+    // Nhận diện UGREEN BT501 (44100 Hz, không có Mic, FU 8) -> đặt volume phần cứng ~50% (-12 dB)
+    // Các USB DAC khác -> giữ nguyên 0 dB (100%)
+    int16_t target_db_q8 = 0;
+    if (master && s_out_rate == 44100 && s_in_iface == 0xff && s_fu_ids[i] == 8) {
+      target_db_q8 = (int16_t)(-12 * 256); // -12.0 dB (~50% âm lượng)
+      ESP_LOGI(TAG, "UGREEN BT501 detected: setting hardware FU volume to -12.0 dB (50%%)");
+    }
+    esp_err_t ev = uac_fu_set_volume_db(s_fu_ids[i], target_db_q8);
     ESP_LOGI(TAG, "FU %u %s mute=0:%s vol:%s", s_fu_ids[i],
              master ? "SPK" : "MIC", esp_err_to_name(em), esp_err_to_name(ev));
   }
