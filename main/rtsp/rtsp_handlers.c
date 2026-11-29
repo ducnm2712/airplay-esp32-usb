@@ -40,6 +40,7 @@
 #include "dacp_client.h"
 
 static const char *TAG = "rtsp_handlers";
+static bool s_skip_initial_volume = false;
 
 uint64_t airplay_features(void) {
   return settings_airplay_v1() ? UINT64_C(0x5C4A00) : UINT64_C(0x1C340405C4A00);
@@ -1442,6 +1443,7 @@ static void handle_record(int socket, rtsp_conn_t *conn,
     audio_receiver_set_playing(true);
   } else {
     // Fresh start or post-teardown reconnect: full stream restart.
+    s_skip_initial_volume = true;
     if (!start_audio_receiver_or_fail(socket, conn, req, conn->stream_type)) {
       return;
     }
@@ -1627,8 +1629,14 @@ static void handle_set_parameter(int socket, rtsp_conn_t *conn,
         const char *vol = strstr((const char *)body, "volume:");
         if (vol) {
           float volume = strtof(vol + 7, NULL);
-          ESP_LOGI(TAG, "SET_PARAMETER: volume=%.2f dB", volume);
-          rtsp_conn_set_volume(conn, volume);
+          if (s_skip_initial_volume) {
+            s_skip_initial_volume = false;
+            ESP_LOGI(TAG, "SET_PARAMETER: ignoring initial volume=%.2f dB",
+                     volume);
+          } else {
+            ESP_LOGI(TAG, "SET_PARAMETER: volume=%.2f dB", volume);
+            rtsp_conn_set_volume(conn, volume);
+          }
         }
       }
       // Check for progress in body (AirPlay 1 style)
